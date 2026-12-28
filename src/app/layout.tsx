@@ -1,10 +1,11 @@
-import type { Metadata } from "next";
+import type { Metadata, Viewport } from "next";
 import { Cairo, Tajawal } from "next/font/google";
 import "./globals.css";
+import { BookmarksProvider } from "@/components/BookmarksProvider";
 
 const cairo = Cairo({
   subsets: ["arabic", "latin"],
-  weight: ["400", "600", "700", "800", "900"],
+  weight: ["500", "600", "700", "800", "900"],
   variable: "--font-cairo",
   display: "swap",
 });
@@ -17,10 +18,42 @@ const tajawal = Tajawal({
 });
 
 export const metadata: Metadata = {
-  title: "يوسفية بلس | بوابة الأخبار المحلية والوطنية",
+  title: {
+    default: "يوسفية بلس | بوابة الأخبار المحلية والوطنية",
+    template: "%s | يوسفية بلس",
+  },
   description:
-    "منصة يوسفية بلس الإخبارية — تغطية شاملة لأخبار قضاء اليوسفية، بغداد، العراق والعالم، تقارير مصورة وفيديو لحظة بلحظة.",
+    "منصة يوسفية بلس الإخبارية — تغطية شاملة ومستقلة لأخبار قضاء اليوسفية، بغداد، العراق والعالم، تقارير مصورة وفيديو لحظة بلحظة.",
+  openGraph: {
+    title: "يوسفية بلس | بوابة الأخبار المحلية والوطنية",
+    description:
+      "منصة يوسفية بلس الإخبارية — تغطية شاملة لأخبار قضاء اليوسفية، بغداد، العراق والعالم.",
+    type: "website",
+    locale: "ar_IQ",
+  },
 };
+
+export const viewport: Viewport = {
+  themeColor: [
+    { media: "(prefers-color-scheme: light)", color: "#0b1628" },
+    { media: "(prefers-color-scheme: dark)", color: "#070d18" },
+  ],
+};
+
+const themeInitScript = `
+(function () {
+  try {
+    var stored = localStorage.getItem('yp_theme');
+    if (stored === 'dark' || stored === 'light') {
+      document.documentElement.setAttribute('data-theme', stored);
+    } else if (window.matchMedia && window.matchMedia('(prefers-color-scheme: dark)').matches) {
+      document.documentElement.setAttribute('data-theme', 'dark');
+    } else {
+      document.documentElement.setAttribute('data-theme', 'light');
+    }
+  } catch (e) {}
+})();
+`;
 
 export default function RootLayout({
   children,
@@ -28,8 +61,18 @@ export default function RootLayout({
   children: React.ReactNode;
 }>) {
   return (
-    <html lang="ar" dir="rtl" className={`${cairo.variable} ${tajawal.variable}`}>
-      <body>{children}</body>
+    <html
+      lang="ar"
+      dir="rtl"
+      className={`${cairo.variable} ${tajawal.variable}`}
+      suppressHydrationWarning
+    >
+      <head>
+        <script dangerouslySetInnerHTML={{ __html: themeInitScript }} />
+      </head>
+      <body>
+        <BookmarksProvider>{children}</BookmarksProvider>
+      </body>
     </html>
   );
 }

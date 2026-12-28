@@ -19,6 +19,22 @@ export function formatArabicDate(isoDate: string): string {
   }
 }
 
+export function formatFullArabicDate(isoDate: string): string {
+  try {
+    const date = new Date(isoDate);
+    return new Intl.DateTimeFormat("ar-IQ", {
+      weekday: "long",
+      year: "numeric",
+      month: "long",
+      day: "numeric",
+      hour: "2-digit",
+      minute: "2-digit",
+    }).format(date);
+  } catch {
+    return isoDate;
+  }
+}
+
 export function getTodayArabicDate(): string {
   return new Intl.DateTimeFormat("ar-IQ", {
     weekday: "long",
@@ -26,4 +42,13 @@ export function getTodayArabicDate(): string {
     month: "long",
     day: "numeric",
   }).format(new Date());
+}
+
+export function estimateReadingTime(text: string): number {
+  const words = (text || "").trim().split(/\s+/).filter(Boolean).length;
+  return Math.max(1, Math.ceil(words / 180));
+}
+
+export function formatArabicNumber(n: number): string {
+  return Number(n || 0).toLocaleString("ar-IQ");
 }

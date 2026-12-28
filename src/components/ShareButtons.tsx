@@ -30,18 +30,9 @@ export default function ShareButtons({ title }: { title: string }) {
 
   return (
     <div className="share-bar">
-      <span
-        style={{
-          display: "inline-flex",
-          alignItems: "center",
-          gap: "6px",
-          fontWeight: 700,
-          color: "var(--navy)",
-          fontSize: "0.9rem",
-        }}
-      >
-        <Share2 size={16} />
-        مشاركة الخبر:
+      <span className="share-label">
+        <Share2 size={15} aria-hidden="true" />
+        مشاركة الخبر
       </span>
       <div className="share-buttons">
         <button type="button" className="share-btn fb" onClick={shareFacebook}>
@@ -51,8 +42,8 @@ export default function ShareButtons({ title }: { title: string }) {
           واتساب
         </button>
         <button type="button" className="share-btn" onClick={handleCopy} id="copy-article-link">
-          {copied ? <Check size={14} /> : <Copy size={14} />}
-          {copied ? "تم النسخ" : "نسخ الرابط"}
+          {copied ? <Check size={14} aria-hidden="true" /> : <Copy size={14} aria-hidden="true" />}
+          {copied ? "تم نسخ الرابط" : "نسخ الرابط"}
         </button>
       </div>
     </div>

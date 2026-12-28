@@ -14,8 +14,13 @@ export default function Footer({
       <div className="container">
         <div className="footer-grid">
           <div>
-            <h3>يوسفية بلس | Yousufiya Plus</h3>
-            <p style={{ fontSize: "0.92rem", lineHeight: 1.8, color: "#cbd5e1" }}>
+            <div className="footer-brand">
+              <span className="brand-mark" aria-hidden="true">ي+</span>
+              <span className="footer-brand-title">
+                يوسفية <span>بلس</span>
+              </span>
+            </div>
+            <p className="footer-desc">
               منصة إخبارية رقمية مستقلة تعنى بنقل أخبار قضاء اليوسفية وحزام بغداد
               والشأن العراقي والعربي بمصداقية ومهنية عالية، امتداداً لصفحتنا
               الإخبارية على فيسبوك.
@@ -41,14 +46,14 @@ export default function Footer({
                 صفحة يوسفية بلس على فيسبوك
               </a>
               <Link href="/search">البحث في الأرشيف</Link>
-              <Link href="/admin">لوحة تحرير الأخبار (الإدارة)</Link>
+              <Link href="/admin">لوحة تحرير الأخبار</Link>
             </div>
           </div>
         </div>
 
         <div className="footer-bottom">
           <span>© {new Date().getFullYear()} يوسفية بلس. جميع الحقوق محفوظة.</span>
-          <span>صُمم لخدمة أهالي اليوسفية والعراق</span>
+          <span>بوابة إخبارية مستقلة · اليوسفية، بغداد</span>
         </div>
       </div>
     </footer>

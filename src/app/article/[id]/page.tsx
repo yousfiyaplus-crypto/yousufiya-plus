@@ -2,13 +2,13 @@ import React from "react";
 import type { Metadata } from "next";
 import Link from "next/link";
 import { notFound } from "next/navigation";
-import { Clock, Eye, User } from "lucide-react";
 import Header from "@/components/Header";
 import BreakingTicker from "@/components/BreakingTicker";
 import ArticleCard from "@/components/ArticleCard";
+import ArticleReader from "@/components/ArticleReader";
 import FacebookEmbed from "@/components/FacebookEmbed";
-import ShareButtons from "@/components/ShareButtons";
 import Footer from "@/components/Footer";
+import ReadingProgress from "@/components/ReadingProgress";
 import {
   getArticleById,
   getArticles,
@@ -18,7 +18,12 @@ import {
   getSettings,
   incrementArticleViews,
 } from "@/lib/db";
-import { formatArabicDate, getTodayArabicDate } from "@/lib/format";
+import {
+  estimateReadingTime,
+  formatArabicNumber,
+  formatFullArabicDate,
+  getTodayArabicDate,
+} from "@/lib/format";
 
 export const dynamic = "force-dynamic";
 
@@ -29,10 +34,15 @@ export async function generateMetadata({
 }): Promise<Metadata> {
   const { id } = await params;
   const article = await getArticleById(Number(id));
-  if (!article) return { title: "الخبر غير موجود | يوسفية بلس" };
+  if (!article) return { title: "الخبر غير موجود" };
   return {
-    title: `${article.title} | يوسفية بلس`,
+    title: article.title,
     description: article.summary,
+    openGraph: {
+      title: article.title,
+      description: article.summary,
+      type: "article",
+    },
   };
 }
 
@@ -65,8 +75,11 @@ export default async function ArticleDetailPage({
     .map((p) => p.trim())
     .filter(Boolean);
 
+  const readingTime = estimateReadingTime(`${article.summary} ${article.content}`);
+
   return (
     <>
+      <ReadingProgress showBar />
       <Header
         categories={categories}
         activeSlug={article.category_slug}
@@ -80,54 +93,49 @@ export default async function ArticleDetailPage({
           <article className="article-main">
             <nav className="breadcrumb" aria-label="مسار التنقل">
               <Link href="/">الرئيسية</Link>
-              <span>/</span>
+              <span aria-hidden="true">/</span>
               <Link href={`/category/${article.category_slug}`}>
                 {article.category_name || "أخبار"}
               </Link>
-              <span>/</span>
-              <span style={{ color: "var(--navy)", fontWeight: 600 }}>تفاصيل الخبر</span>
+              <span aria-hidden="true">/</span>
+              <span style={{ color: "var(--ink)", fontWeight: 600 }}>تفاصيل الخبر</span>
             </nav>
 
-            <span className="cat-badge">{article.category_name || "أخبار"}</span>
+            <div className="article-kicker-row">
+              <Link
+                href={`/category/${article.category_slug}`}
+                className="kicker-text"
+              >
+                {article.category_name || "أخبار"}
+              </Link>
+            </div>
+
             <h1>{article.title}</h1>
             {article.subtitle && (
               <p className="article-subtitle">{article.subtitle}</p>
             )}
 
-            <div className="meta-row" style={{ color: "var(--text-light)", marginBottom: "14px" }}>
-              <span>
-                <User size={14} />
-                {article.author}
-              </span>
-              <span>
-                <Clock size={14} />
-                {formatArabicDate(article.published_at)}
-              </span>
-              <span>
-                <Eye size={14} />
-                {(article.views + 1).toLocaleString("ar-IQ")} مشاهدة
-              </span>
-            </div>
-
-            <div className="article-cover">
-              <img src={article.image_url} alt={article.title} />
-            </div>
-
-            <ShareButtons title={article.title} />
-
-            <div className="article-body">
-              <p style={{ fontWeight: 700, color: "var(--navy)" }}>{article.summary}</p>
-              {paragraphs.map((para, idx) => (
-                <p key={idx}>{para}</p>
-              ))}
-            </div>
+            <ArticleReader
+              articleId={article.id}
+              title={article.title}
+              author={article.author}
+              publishedAt={article.published_at}
+              publishedLabel={formatFullArabicDate(article.published_at)}
+              views={article.views + 1}
+              viewsLabel={formatArabicNumber(article.views + 1)}
+              readingTime={readingTime}
+              imageUrl={article.image_url}
+              summary={article.summary}
+              paragraphs={paragraphs}
+              categoryName={article.category_name || "أخبار"}
+            />
 
             {related.length > 0 && (
-              <section style={{ marginTop: "36px", paddingTop: "24px", borderTop: "2px solid var(--border)" }}>
+              <section className="related-section" aria-labelledby="related-heading">
                 <div className="section-header">
-                  <h2>أخبار ذات صلة</h2>
+                  <h2 id="related-heading">أخبار ذات صلة</h2>
                 </div>
-                <div className="news-grid-2" style={{ marginBottom: 0 }}>
+                <div className="news-grid-2">
                   {related.slice(0, 2).map((item) => (
                     <ArticleCard key={item.id} article={item} />
                   ))}
@@ -154,9 +162,14 @@ export default async function ArticleDetailPage({
                     href={`/article/${item.id}`}
                     className="most-read-item"
                   >
-                    <span className="most-read-num">{idx + 1}</span>
+                    <span className="most-read-num">
+                      {String(idx + 1).padStart(2, "0")}
+                    </span>
                     <div>
                       <h4>{item.title}</h4>
+                      <div className="meta-row">
+                        <span>{formatArabicNumber(item.views)} مشاهدة</span>
+                      </div>
                     </div>
                   </Link>
                 ))}

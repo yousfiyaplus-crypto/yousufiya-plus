@@ -269,7 +269,7 @@ export default function AdminDashboard({
         <div className="admin-card" style={{ maxWidth: "420px", width: "100%" }}>
           <div style={{ textAlign: "center", marginBottom: "20px" }}>
             <div className="brand-mark" style={{ margin: "0 auto 12px" }}>ي+</div>
-            <h1 style={{ fontSize: "1.45rem", fontWeight: 900, color: "var(--navy)" }}>
+            <h1 style={{ fontSize: "1.45rem", fontWeight: 900, color: "var(--ink)" }}>
               لوحة تحرير يوسفية بلس
             </h1>
             <p style={{ color: "var(--text-light)", fontSize: "0.9rem", marginTop: "4px" }}>
@@ -435,7 +435,7 @@ export default function AdminDashboard({
         {activeTab === "articles" && (
           <>
             <div className="admin-card">
-              <h2 style={{ fontSize: "1.2rem", fontWeight: 800, color: "var(--navy)", marginBottom: "16px" }}>
+              <h2 style={{ fontSize: "1.2rem", fontWeight: 800, color: "var(--ink)", marginBottom: "16px" }}>
                 {editingId ? "تعديل الخبر" : "نشر خبر جديد"}
               </h2>
 
@@ -603,7 +603,7 @@ export default function AdminDashboard({
             </div>
 
             <div className="admin-card" style={{ overflowX: "auto" }}>
-              <h2 style={{ fontSize: "1.15rem", fontWeight: 800, color: "var(--navy)", marginBottom: "14px" }}>
+              <h2 style={{ fontSize: "1.15rem", fontWeight: 800, color: "var(--ink)", marginBottom: "14px" }}>
                 الأخبار المنشورة
               </h2>
               <table className="admin-table">
@@ -619,7 +619,7 @@ export default function AdminDashboard({
                 <tbody>
                   {articles.map((a) => (
                     <tr key={a.id}>
-                      <td style={{ fontWeight: 700, color: "var(--navy)", maxWidth: "360px" }}>
+                      <td style={{ fontWeight: 700, color: "var(--ink)", maxWidth: "360px" }}>
                         {a.title}
                         {a.is_featured === 1 && (
                           <span className="cat-badge" style={{ marginRight: "8px", marginBottom: 0 }}>
@@ -670,7 +670,7 @@ export default function AdminDashboard({
         {/* Tab 2: Breaking News */}
         {activeTab === "breaking" && (
           <div className="admin-card">
-            <h2 style={{ fontSize: "1.2rem", fontWeight: 800, color: "var(--navy)", marginBottom: "14px" }}>
+            <h2 style={{ fontSize: "1.2rem", fontWeight: 800, color: "var(--ink)", marginBottom: "14px" }}>
               إدارة شريط الأخبار العاجلة
             </h2>
 
@@ -704,7 +704,7 @@ export default function AdminDashboard({
                     padding: "12px 14px",
                     borderRadius: "8px",
                     border: "1px solid var(--border)",
-                    background: item.is_active ? "#fff" : "#f8fafc",
+                    background: item.is_active ? "var(--surface)" : "var(--surface-subtle)",
                     opacity: item.is_active ? 1 : 0.65,
                     flexWrap: "wrap",
                   }}
@@ -737,7 +737,7 @@ export default function AdminDashboard({
         {/* Tab 3: Settings & Facebook */}
         {activeTab === "settings" && (
           <div className="admin-card">
-            <h2 style={{ fontSize: "1.2rem", fontWeight: 800, color: "var(--navy)", marginBottom: "14px", display: "flex", alignItems: "center", gap: "8px" }}>
+            <h2 style={{ fontSize: "1.2rem", fontWeight: 800, color: "var(--ink)", marginBottom: "14px", display: "flex", alignItems: "center", gap: "8px" }}>
               <SettingsIcon size={20} color="#1877f2" />
               ربط صفحة فيسبوك وإعدادات الموقع
             </h2>

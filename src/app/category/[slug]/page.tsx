@@ -1,17 +1,25 @@
 import React from "react";
 import type { Metadata } from "next";
+import Link from "next/link";
 import { notFound } from "next/navigation";
 import Header from "@/components/Header";
 import BreakingTicker from "@/components/BreakingTicker";
 import ArticleCard from "@/components/ArticleCard";
 import Footer from "@/components/Footer";
+import NewsImage from "@/components/NewsImage";
+import ReadingProgress from "@/components/ReadingProgress";
 import {
   getArticles,
   getBreakingNews,
   getCategories,
   getSettings,
 } from "@/lib/db";
-import { getTodayArabicDate } from "@/lib/format";
+import {
+  estimateReadingTime,
+  formatArabicDate,
+  formatArabicNumber,
+  getTodayArabicDate,
+} from "@/lib/format";
 
 export const dynamic = "force-dynamic";
 
@@ -23,9 +31,9 @@ export async function generateMetadata({
   const { slug } = await params;
   const categories = await getCategories();
   const cat = categories.find((c) => c.slug === slug);
-  if (!cat) return { title: "قسم غير موجود | يوسفية بلس" };
+  if (!cat) return { title: "قسم غير موجود" };
   return {
-    title: `${cat.name} | يوسفية بلس`,
+    title: cat.name,
     description: cat.description || `آخر أخبار ${cat.name} على منصة يوسفية بلس`,
   };
 }
@@ -46,9 +54,11 @@ export default async function CategoryPage({
     getArticles({ category: slug }),
   ]);
   const facebookUrl = settings.facebook_page_url || "https://www.facebook.com/yousufiyaplus";
+  const [spotlight, ...rest] = articles;
 
   return (
     <>
+      <ReadingProgress showBar={false} />
       <Header
         categories={categories}
         activeSlug={slug}
@@ -57,33 +67,65 @@ export default async function CategoryPage({
       />
       <BreakingTicker items={breakingItems} />
 
-      <main className="container" style={{ padding: "28px 18px 54px" }}>
-        <div className="section-header" style={{ marginBottom: "24px" }}>
+      <div className="page-masthead">
+        <div className="container page-masthead-inner">
           <div>
-            <h1 style={{ fontSize: "1.75rem", fontWeight: 900, color: "var(--navy)" }}>
-              {currentCat.name}
-            </h1>
-            {currentCat.description && (
-              <p style={{ color: "var(--text-muted)", fontSize: "0.95rem", marginTop: "4px" }}>
-                {currentCat.description}
-              </p>
-            )}
+            <nav className="breadcrumb" aria-label="مسار التنقل" style={{ marginBottom: "8px" }}>
+              <Link href="/">الرئيسية</Link>
+              <span aria-hidden="true">/</span>
+              <span style={{ color: "var(--ink)", fontWeight: 600 }}>{currentCat.name}</span>
+            </nav>
+            <h1>{currentCat.name}</h1>
+            {currentCat.description && <p>{currentCat.description}</p>}
           </div>
+          <span className="meta-row tabular-nums" style={{ fontSize: "0.88rem" }}>
+            {formatArabicNumber(articles.length)} مادة إخبارية
+          </span>
         </div>
+      </div>
 
+      <main className="container" style={{ paddingBottom: "64px" }}>
         {articles.length === 0 ? (
-          <div
-            className="admin-card"
-            style={{ textAlign: "center", padding: "48px 20px", color: "var(--text-muted)" }}
-          >
-            لا توجد أخبار منشورة في هذا القسم حالياً.
+          <div className="empty-state-box">
+            <h3>لا توجد أخبار منشورة في هذا القسم حالياً</h3>
+            <p>يمكنك تصفح بقية أقسام يوسفية بلس من القائمة الرئيسية.</p>
           </div>
         ) : (
-          <div className="news-grid">
-            {articles.map((article) => (
-              <ArticleCard key={article.id} article={article} />
-            ))}
-          </div>
+          <>
+            {spotlight && (
+              <Link href={`/article/${spotlight.id}`} className="category-spotlight">
+                <div className="category-spotlight-img">
+                  <NewsImage
+                    src={spotlight.image_url}
+                    alt={spotlight.title}
+                    loading="eager"
+                  />
+                </div>
+                <div className="category-spotlight-body">
+                  <span className="kicker-text">أبرز أخبار {currentCat.name}</span>
+                  <h2>{spotlight.title}</h2>
+                  <p>{spotlight.summary}</p>
+                  <div className="meta-row">
+                    <span>{spotlight.author}</span>
+                    <span className="meta-sep" aria-hidden="true">·</span>
+                    <span>{formatArabicDate(spotlight.published_at)}</span>
+                    <span className="meta-sep" aria-hidden="true">·</span>
+                    <span>{estimateReadingTime(spotlight.content || spotlight.summary)} د قراءة</span>
+                    <span className="meta-sep" aria-hidden="true">·</span>
+                    <span>{formatArabicNumber(spotlight.views)} مشاهدة</span>
+                  </div>
+                </div>
+              </Link>
+            )}
+
+            {rest.length > 0 && (
+              <div className="news-grid">
+                {rest.map((article) => (
+                  <ArticleCard key={article.id} article={article} />
+                ))}
+              </div>
+            )}
+          </>
         )}
       </main>
 
