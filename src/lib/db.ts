@@ -47,6 +47,7 @@ const DATA_DIR =
 const DB_PATH = path.join(DATA_DIR, "yousufiya.db");
 
 let sqliteInstance: DatabaseSyncType | null = null;
+let sqliteUnavailable = false;
 let pgInitialized = false;
 
 function toPlain<T>(data: T): T {
@@ -214,119 +215,199 @@ function getSeedArticles() {
 }
 
 // ==========================================
+// In-Memory Fallback Store (when DATABASE_URL is unset and node:sqlite is unavailable)
+// ==========================================
+interface MemoryStore {
+  categories: Category[];
+  articles: Article[];
+  breaking: BreakingItem[];
+  settings: Record<string, string>;
+  nextArticleId: number;
+  nextBreakingId: number;
+}
+
+let memoryStore: MemoryStore | null = null;
+
+function getMemoryStore(): MemoryStore {
+  if (memoryStore) return memoryStore;
+  const categories: Category[] = getSeedCategories().map(([slug, name, description, sort_order], i) => ({
+    id: i + 1,
+    slug,
+    name,
+    description,
+    sort_order,
+  }));
+  const catMap = new Map(categories.map((c) => [c.slug, c.name]));
+  const articles: Article[] = getSeedArticles().map((a, i) => ({
+    ...a,
+    id: i + 1,
+    category_name: catMap.get(a.category_slug) || "أخبار",
+    created_at: a.published_at,
+  }));
+  const breaking: BreakingItem[] = [
+    {
+      id: 1,
+      text: "افتتاح المرحلة الأولى من تأهيل المدخل الرئيسي لقضاء اليوسفية وتوسعة الفلكة المركزية",
+      article_id: 1,
+      is_active: 1,
+      created_at: new Date().toISOString(),
+    },
+    {
+      id: 2,
+      text: "مجلس الوزراء يناقش حزمة مشاريع خدمية واستثمارية لأطراف بغداد والمحافظات",
+      article_id: 3,
+      is_active: 1,
+      created_at: new Date().toISOString(),
+    },
+    {
+      id: 3,
+      text: "انطلاق حملة موسعة لتطهير القنوات الإروائية ودعم مزارعي اليوسفية",
+      article_id: 2,
+      is_active: 1,
+      created_at: new Date().toISOString(),
+    },
+  ];
+  memoryStore = {
+    categories,
+    articles,
+    breaking,
+    settings: {
+      site_name: "يوسفية بلس",
+      site_tagline: "منصة إخبارية مستقلة تنقل نبض اليوسفية والعراق لحظة بلحظة",
+      facebook_page_url: "https://www.facebook.com/yousufiyaplus",
+      facebook_page_name: "يوسفية بلس - Yousufiya Plus",
+    },
+    nextArticleId: articles.length + 1,
+    nextBreakingId: breaking.length + 1,
+  };
+  return memoryStore;
+}
+
+// ==========================================
 // SQLite Backend (Local Development)
 // ==========================================
-function getSqlite(): DatabaseSyncType {
+function getSqlite(): DatabaseSyncType | null {
+  if (sqliteUnavailable) return null;
   if (sqliteInstance) return sqliteInstance;
 
-  if (!fs.existsSync(DATA_DIR)) {
-    fs.mkdirSync(DATA_DIR, { recursive: true });
-  }
-
-  // eslint-disable-next-line @typescript-eslint/no-require-imports
-  const { DatabaseSync } = require("node:sqlite") as { DatabaseSync: new (p: string) => DatabaseSyncType };
-  const db = new DatabaseSync(DB_PATH);
-  db.exec("PRAGMA journal_mode = WAL;");
-  db.exec("PRAGMA foreign_keys = ON;");
-
-  db.exec(`
-    CREATE TABLE IF NOT EXISTS categories (
-      id INTEGER PRIMARY KEY AUTOINCREMENT,
-      slug TEXT UNIQUE NOT NULL,
-      name TEXT NOT NULL,
-      description TEXT DEFAULT '',
-      sort_order INTEGER DEFAULT 0
-    );
-    CREATE TABLE IF NOT EXISTS articles (
-      id INTEGER PRIMARY KEY AUTOINCREMENT,
-      title TEXT NOT NULL,
-      subtitle TEXT DEFAULT '',
-      slug TEXT UNIQUE NOT NULL,
-      category_slug TEXT NOT NULL,
-      summary TEXT NOT NULL,
-      content TEXT NOT NULL,
-      image_url TEXT NOT NULL,
-      author TEXT DEFAULT 'هيئة تحرير يوسفية بلس',
-      is_featured INTEGER DEFAULT 0,
-      is_breaking INTEGER DEFAULT 0,
-      facebook_url TEXT DEFAULT '',
-      video_url TEXT DEFAULT '',
-      views INTEGER DEFAULT 0,
-      published_at TEXT NOT NULL,
-      created_at TEXT DEFAULT CURRENT_TIMESTAMP
-    );
-    CREATE TABLE IF NOT EXISTS breaking_news (
-      id INTEGER PRIMARY KEY AUTOINCREMENT,
-      text TEXT NOT NULL,
-      article_id INTEGER,
-      is_active INTEGER DEFAULT 1,
-      created_at TEXT DEFAULT CURRENT_TIMESTAMP
-    );
-    CREATE TABLE IF NOT EXISTS settings (
-      key TEXT PRIMARY KEY,
-      value TEXT NOT NULL
-    );
-  `);
-
-  const catCount = db.prepare("SELECT COUNT(*) as count FROM categories").get() as { count: number };
-  if (catCount.count === 0) {
-    const insertCat = db.prepare(
-      "INSERT INTO categories (slug, name, description, sort_order) VALUES (?, ?, ?, ?)"
-    );
-    for (const [slug, name, desc, order] of getSeedCategories()) {
-      insertCat.run(slug, name, desc, order);
+  try {
+    if (!fs.existsSync(DATA_DIR)) {
+      fs.mkdirSync(DATA_DIR, { recursive: true });
     }
-  }
 
-  const settingsCount = db.prepare("SELECT COUNT(*) as count FROM settings").get() as { count: number };
-  if (settingsCount.count === 0) {
-    const insertSetting = db.prepare("INSERT INTO settings (key, value) VALUES (?, ?)");
-    insertSetting.run("site_name", "يوسفية بلس");
-    insertSetting.run("site_tagline", "منصة إخبارية مستقلة تنقل نبض اليوسفية والعراق لحظة بلحظة");
-    insertSetting.run("facebook_page_url", "https://www.facebook.com/yousufiyaplus");
-    insertSetting.run("facebook_page_name", "يوسفية بلس - Yousufiya Plus");
-  }
+    // Use indirect require so bundlers don't fail if node:sqlite isn't present in serverless
+    // eslint-disable-next-line no-eval
+    const req = eval("require") as NodeRequire;
+    const { DatabaseSync } = req("node:sqlite") as {
+      DatabaseSync: new (p: string) => DatabaseSyncType;
+    };
+    const db = new DatabaseSync(DB_PATH);
+    db.exec("PRAGMA journal_mode = WAL;");
+    db.exec("PRAGMA foreign_keys = ON;");
 
-  const artCount = db.prepare("SELECT COUNT(*) as count FROM articles").get() as { count: number };
-  if (artCount.count === 0) {
-    const insertArt = db.prepare(`
-      INSERT INTO articles (
-        title, subtitle, slug, category_slug, summary, content, image_url,
-        author, is_featured, is_breaking, facebook_url, video_url, views, published_at
-      ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
-    `);
-    for (const a of getSeedArticles()) {
-      insertArt.run(
-        a.title,
-        a.subtitle,
-        a.slug,
-        a.category_slug,
-        a.summary,
-        a.content,
-        a.image_url,
-        a.author,
-        a.is_featured,
-        a.is_breaking,
-        a.facebook_url,
-        a.video_url,
-        a.views,
-        a.published_at
+    db.exec(`
+      CREATE TABLE IF NOT EXISTS categories (
+        id INTEGER PRIMARY KEY AUTOINCREMENT,
+        slug TEXT UNIQUE NOT NULL,
+        name TEXT NOT NULL,
+        description TEXT DEFAULT '',
+        sort_order INTEGER DEFAULT 0
       );
+      CREATE TABLE IF NOT EXISTS articles (
+        id INTEGER PRIMARY KEY AUTOINCREMENT,
+        title TEXT NOT NULL,
+        subtitle TEXT DEFAULT '',
+        slug TEXT UNIQUE NOT NULL,
+        category_slug TEXT NOT NULL,
+        summary TEXT NOT NULL,
+        content TEXT NOT NULL,
+        image_url TEXT NOT NULL,
+        author TEXT DEFAULT 'هيئة تحرير يوسفية بلس',
+        is_featured INTEGER DEFAULT 0,
+        is_breaking INTEGER DEFAULT 0,
+        facebook_url TEXT DEFAULT '',
+        video_url TEXT DEFAULT '',
+        views INTEGER DEFAULT 0,
+        published_at TEXT NOT NULL,
+        created_at TEXT DEFAULT CURRENT_TIMESTAMP
+      );
+      CREATE TABLE IF NOT EXISTS breaking_news (
+        id INTEGER PRIMARY KEY AUTOINCREMENT,
+        text TEXT NOT NULL,
+        article_id INTEGER,
+        is_active INTEGER DEFAULT 1,
+        created_at TEXT DEFAULT CURRENT_TIMESTAMP
+      );
+      CREATE TABLE IF NOT EXISTS settings (
+        key TEXT PRIMARY KEY,
+        value TEXT NOT NULL
+      );
+    `);
+
+    const catCount = db.prepare("SELECT COUNT(*) as count FROM categories").get() as { count: number };
+    if (catCount.count === 0) {
+      const insertCat = db.prepare(
+        "INSERT INTO categories (slug, name, description, sort_order) VALUES (?, ?, ?, ?)"
+      );
+      for (const [slug, name, desc, order] of getSeedCategories()) {
+        insertCat.run(slug, name, desc, order);
+      }
     }
-  }
 
-  const breakingCount = db.prepare("SELECT COUNT(*) as count FROM breaking_news").get() as { count: number };
-  if (breakingCount.count === 0) {
-    const insertBreaking = db.prepare(
-      "INSERT INTO breaking_news (text, article_id, is_active) VALUES (?, ?, 1)"
-    );
-    insertBreaking.run("افتتاح المرحلة الأولى من تأهيل المدخل الرئيسي لقضاء اليوسفية وتوسعة الفلكة المركزية", 1);
-    insertBreaking.run("مجلس الوزراء يناقش حزمة مشاريع خدمية واستثمارية لأطراف بغداد والمحافظات", 3);
-    insertBreaking.run("انطلاق حملة موسعة لتطهير القنوات الإروائية ودعم مزارعي اليوسفية", 2);
-  }
+    const settingsCount = db.prepare("SELECT COUNT(*) as count FROM settings").get() as { count: number };
+    if (settingsCount.count === 0) {
+      const insertSetting = db.prepare("INSERT INTO settings (key, value) VALUES (?, ?)");
+      insertSetting.run("site_name", "يوسفية بلس");
+      insertSetting.run("site_tagline", "منصة إخبارية مستقلة تنقل نبض اليوسفية والعراق لحظة بلحظة");
+      insertSetting.run("facebook_page_url", "https://www.facebook.com/yousufiyaplus");
+      insertSetting.run("facebook_page_name", "يوسفية بلس - Yousufiya Plus");
+    }
 
-  sqliteInstance = db;
-  return db;
+    const artCount = db.prepare("SELECT COUNT(*) as count FROM articles").get() as { count: number };
+    if (artCount.count === 0) {
+      const insertArt = db.prepare(`
+        INSERT INTO articles (
+          title, subtitle, slug, category_slug, summary, content, image_url,
+          author, is_featured, is_breaking, facebook_url, video_url, views, published_at
+        ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+      `);
+      for (const a of getSeedArticles()) {
+        insertArt.run(
+          a.title,
+          a.subtitle,
+          a.slug,
+          a.category_slug,
+          a.summary,
+          a.content,
+          a.image_url,
+          a.author,
+          a.is_featured,
+          a.is_breaking,
+          a.facebook_url,
+          a.video_url,
+          a.views,
+          a.published_at
+        );
+      }
+    }
+
+    const breakingCount = db.prepare("SELECT COUNT(*) as count FROM breaking_news").get() as { count: number };
+    if (breakingCount.count === 0) {
+      const insertBreaking = db.prepare(
+        "INSERT INTO breaking_news (text, article_id, is_active) VALUES (?, ?, 1)"
+      );
+      insertBreaking.run("افتتاح المرحلة الأولى من تأهيل المدخل الرئيسي لقضاء اليوسفية وتوسعة الفلكة المركزية", 1);
+      insertBreaking.run("مجلس الوزراء يناقش حزمة مشاريع خدمية واستثمارية لأطراف بغداد والمحافظات", 3);
+      insertBreaking.run("انطلاق حملة موسعة لتطهير القنوات الإروائية ودعم مزارعي اليوسفية", 2);
+    }
+
+    sqliteInstance = db;
+    return db;
+  } catch (err) {
+    console.warn("SQLite unavailable, falling back to in-memory store:", err);
+    sqliteUnavailable = true;
+    return null;
+  }
 }
 
 // ==========================================
@@ -437,6 +518,7 @@ export async function getCategories(): Promise<Category[]> {
     return toPlain(rows as unknown as Category[]);
   }
   const db = getSqlite();
+  if (!db) return getMemoryStore().categories;
   return toPlain(
     db.prepare("SELECT * FROM categories ORDER BY sort_order ASC").all() as unknown as Category[]
   );
@@ -470,6 +552,24 @@ export async function getArticles(options?: {
   }
 
   const db = getSqlite();
+  if (!db) {
+    let list = [...getMemoryStore().articles];
+    if (options?.category) list = list.filter((a) => a.category_slug === options.category);
+    if (options?.featured) list = list.filter((a) => a.is_featured === 1);
+    if (options?.search) {
+      const q = options.search.toLowerCase();
+      list = list.filter(
+        (a) =>
+          a.title.toLowerCase().includes(q) ||
+          a.summary.toLowerCase().includes(q) ||
+          a.content.toLowerCase().includes(q)
+      );
+    }
+    list.sort((a, b) => b.published_at.localeCompare(a.published_at) || b.id - a.id);
+    if (options?.limit) list = list.slice(0, options.limit);
+    return list;
+  }
+
   let query = `
     SELECT a.*, c.name as category_name
     FROM articles a
@@ -515,6 +615,12 @@ export async function getMostReadArticles(limit = 5): Promise<Article[]> {
   }
 
   const db = getSqlite();
+  if (!db) {
+    return [...getMemoryStore().articles]
+      .sort((a, b) => b.views - a.views)
+      .slice(0, limit);
+  }
+
   return toPlain(
     db
       .prepare(
@@ -542,6 +648,10 @@ export async function getArticleById(id: number): Promise<Article | undefined> {
   }
 
   const db = getSqlite();
+  if (!db) {
+    return getMemoryStore().articles.find((a) => a.id === id);
+  }
+
   const row = db
     .prepare(
       `SELECT a.*, c.name as category_name
@@ -561,6 +671,11 @@ export async function incrementArticleViews(id: number): Promise<void> {
     return;
   }
   const db = getSqlite();
+  if (!db) {
+    const item = getMemoryStore().articles.find((a) => a.id === id);
+    if (item) item.views += 1;
+    return;
+  }
   db.prepare("UPDATE articles SET views = views + 1 WHERE id = ?").run(id);
 }
 
@@ -575,6 +690,13 @@ export async function getBreakingNews(onlyActive = true): Promise<BreakingItem[]
   }
 
   const db = getSqlite();
+  if (!db) {
+    const list = getMemoryStore().breaking;
+    return (onlyActive ? list.filter((b) => b.is_active === 1) : [...list]).sort(
+      (a, b) => b.id - a.id
+    );
+  }
+
   const query = onlyActive
     ? "SELECT * FROM breaking_news WHERE is_active = 1 ORDER BY id DESC"
     : "SELECT * FROM breaking_news ORDER BY id DESC";
@@ -592,6 +714,8 @@ export async function getSettings(): Promise<Record<string, string>> {
   }
 
   const db = getSqlite();
+  if (!db) return { ...getMemoryStore().settings };
+
   const rows = db.prepare("SELECT key, value FROM settings").all() as unknown as {
     key: string;
     value: string;
@@ -637,6 +761,29 @@ export async function createArticle(data: {
   }
 
   const db = getSqlite();
+  if (!db) {
+    const store = getMemoryStore();
+    const id = store.nextArticleId++;
+    const cat = store.categories.find((c) => c.slug === data.category_slug);
+    store.articles.unshift({
+      ...data,
+      id,
+      category_name: cat?.name || "أخبار",
+      views: 0,
+      created_at: data.published_at,
+    });
+    if (data.is_breaking) {
+      store.breaking.unshift({
+        id: store.nextBreakingId++,
+        text: data.title,
+        article_id: id,
+        is_active: 1,
+        created_at: data.published_at,
+      });
+    }
+    return id;
+  }
+
   const result = db
     .prepare(
       `INSERT INTO articles (
@@ -700,6 +847,30 @@ export async function updateArticle(id: number, data: Partial<Article>): Promise
   }
 
   const db = getSqlite();
+  if (!db) {
+    const store = getMemoryStore();
+    const idx = store.articles.findIndex((a) => a.id === id);
+    if (idx !== -1) {
+      const cat = store.categories.find((c) => c.slug === category_slug);
+      store.articles[idx] = {
+        ...store.articles[idx],
+        title,
+        subtitle,
+        category_slug,
+        category_name: cat?.name || store.articles[idx].category_name,
+        summary,
+        content,
+        image_url,
+        author,
+        is_featured,
+        is_breaking,
+        facebook_url,
+        video_url,
+      };
+    }
+    return;
+  }
+
   db.prepare(
     `UPDATE articles SET
       title = ?, subtitle = ?, category_slug = ?, summary = ?, content = ?,
@@ -730,6 +901,12 @@ export async function deleteArticle(id: number): Promise<void> {
     return;
   }
   const db = getSqlite();
+  if (!db) {
+    const store = getMemoryStore();
+    store.breaking = store.breaking.filter((b) => b.article_id !== id);
+    store.articles = store.articles.filter((a) => a.id !== id);
+    return;
+  }
   db.prepare("DELETE FROM breaking_news WHERE article_id = ?").run(id);
   db.prepare("DELETE FROM articles WHERE id = ?").run(id);
 }
@@ -744,6 +921,18 @@ export async function addBreakingNews(text: string, articleId: number | null = n
     return Number(rows[0]?.id);
   }
   const db = getSqlite();
+  if (!db) {
+    const store = getMemoryStore();
+    const id = store.nextBreakingId++;
+    store.breaking.unshift({
+      id,
+      text,
+      article_id: articleId,
+      is_active: 1,
+      created_at: new Date().toISOString(),
+    });
+    return id;
+  }
   const res = db
     .prepare("INSERT INTO breaking_news (text, article_id, is_active) VALUES (?, ?, 1)")
     .run(text, articleId);
@@ -758,6 +947,11 @@ export async function toggleBreakingNews(id: number, isActive: number): Promise<
     return;
   }
   const db = getSqlite();
+  if (!db) {
+    const item = getMemoryStore().breaking.find((b) => b.id === id);
+    if (item) item.is_active = isActive;
+    return;
+  }
   db.prepare("UPDATE breaking_news SET is_active = ? WHERE id = ?").run(isActive, id);
 }
 
@@ -769,6 +963,11 @@ export async function deleteBreakingNews(id: number): Promise<void> {
     return;
   }
   const db = getSqlite();
+  if (!db) {
+    const store = getMemoryStore();
+    store.breaking = store.breaking.filter((b) => b.id !== id);
+    return;
+  }
   db.prepare("DELETE FROM breaking_news WHERE id = ?").run(id);
 }
 
@@ -789,6 +988,16 @@ export async function updateSettings(updates: Record<string, string>): Promise<v
   }
 
   const db = getSqlite();
+  if (!db) {
+    const store = getMemoryStore();
+    for (const key of allowedKeys) {
+      if (typeof updates[key] === "string") {
+        store.settings[key] = updates[key].trim();
+      }
+    }
+    return;
+  }
+
   const upsert = db.prepare(
     "INSERT INTO settings (key, value) VALUES (?, ?) ON CONFLICT(key) DO UPDATE SET value = excluded.value"
   );
