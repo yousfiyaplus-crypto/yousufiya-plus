@@ -1,6 +1,6 @@
 "use client";
 
-import React, { useEffect, useState } from "react";
+import React, { useEffect, useRef, useState } from "react";
 import Link from "next/link";
 import {
   ArrowLeft,
@@ -10,6 +10,7 @@ import {
   Clock,
   Eye,
   Flame,
+  Headphones,
 } from "lucide-react";
 import type { Article } from "@/lib/db";
 import {
@@ -18,7 +19,7 @@ import {
   formatArabicNumber,
 } from "@/lib/format";
 import { useBookmarks } from "@/components/BookmarksProvider";
-import AudioListenButton from "@/components/AudioListenButton";
+import { useNewsExperience } from "@/components/NewsExperienceProvider";
 import NewsImage from "@/components/NewsImage";
 
 interface HeroCarouselProps {
@@ -28,7 +29,9 @@ interface HeroCarouselProps {
 export default function HeroCarousel({ slides }: HeroCarouselProps) {
   const [activeIndex, setActiveIndex] = useState(0);
   const [paused, setPaused] = useState(false);
+  const touchStartX = useRef<number | null>(null);
   const { isSaved, toggleSave } = useBookmarks();
+  const { openReader, playTrack, showToast } = useNewsExperience();
 
   const total = slides.length;
 
@@ -49,6 +52,17 @@ export default function HeroCarousel({ slides }: HeroCarouselProps) {
   const prevSlide = () => setActiveIndex((prev) => (prev - 1 + total) % total);
   const nextSlide = () => setActiveIndex((prev) => (prev + 1) % total);
 
+  const handleListen = () => {
+    const queue = slides.map((s) => ({
+      id: s.id,
+      title: s.title,
+      text: `${s.title}. ${s.summary}.`,
+      categoryName: s.category_name || "أخبار",
+      imageUrl: s.image_url,
+    }));
+    playTrack(queue[safeIdx], queue);
+  };
+
   return (
     <section
       className="hero-section"
@@ -58,8 +72,26 @@ export default function HeroCarousel({ slides }: HeroCarouselProps) {
     >
       <div className="container">
         <div className="hero-grid">
-          {/* Dominant Animated Carousel Card */}
-          <div className="hero-carousel-wrap" id="hero-main-story">
+          {/* Dominant Animated Carousel Card with Touch Swipe */}
+          <div
+            className="hero-carousel-wrap"
+            id="hero-main-story"
+            onTouchStart={(e) => {
+              touchStartX.current = e.touches[0]?.clientX ?? null;
+              setPaused(true);
+            }}
+            onTouchEnd={(e) => {
+              setPaused(false);
+              if (touchStartX.current === null) return;
+              const endX = e.changedTouches[0]?.clientX ?? touchStartX.current;
+              const diff = endX - touchStartX.current;
+              touchStartX.current = null;
+              if (Math.abs(diff) > 45) {
+                if (diff > 0) nextSlide();
+                else prevSlide();
+              }
+            }}
+          >
             <div key={active.id} className="hero-slide-media">
               <NewsImage
                 src={active.image_url}
@@ -109,27 +141,39 @@ export default function HeroCarousel({ slides }: HeroCarouselProps) {
 
               <div className="hero-footer-bar">
                 <div className="hero-cta-group">
-                  <Link href={`/article/${active.id}`} className="hero-read-btn">
-                    اقرأ التفاصيل
+                  <button
+                    type="button"
+                    className="hero-read-btn"
+                    onClick={() => openReader(active, slides)}
+                  >
+                    اقرأ الآن
                     <ArrowLeft size={15} aria-hidden="true" />
-                  </Link>
-                  <AudioListenButton
-                    text={`${active.title}. ${active.summary}`}
-                    onDark
-                    label="استمع"
-                  />
+                  </button>
+
+                  <button
+                    type="button"
+                    className="audio-btn on-dark"
+                    onClick={handleListen}
+                  >
+                    <Headphones size={15} aria-hidden="true" />
+                    <span>استمع</span>
+                  </button>
+
                   <button
                     type="button"
                     className={`hero-ghost-btn ${saved ? "active" : ""}`}
-                    onClick={() =>
+                    onClick={() => {
                       toggleSave({
                         id: active.id,
                         title: active.title,
                         image_url: active.image_url,
                         category_name: active.category_name || "أخبار",
                         published_at: active.published_at,
-                      })
-                    }
+                      });
+                      showToast(
+                        saved ? "تمت الإزالة من المحفوظات" : "تم حفظ الخبر"
+                      );
+                    }}
                   >
                     <Bookmark
                       size={14}
@@ -154,7 +198,11 @@ export default function HeroCarousel({ slides }: HeroCarouselProps) {
               </div>
 
               {total > 1 && (
-                <div className="hero-progress-strip" role="tablist" aria-label="شرائح الأخبار الرئيسية">
+                <div
+                  className="hero-progress-strip"
+                  role="tablist"
+                  aria-label="شرائح الأخبار الرئيسية"
+                >
                   {slides.map((s, idx) => (
                     <button
                       key={s.id}
@@ -187,13 +235,25 @@ export default function HeroCarousel({ slides }: HeroCarouselProps) {
           {/* Interactive Selector Stack */}
           <div className="hero-side-column">
             <div className="hero-side-header">
-              <span style={{ display: "inline-flex", alignItems: "center", gap: "7px" }}>
+              <span
+                style={{
+                  display: "inline-flex",
+                  alignItems: "center",
+                  gap: "7px",
+                }}
+              >
                 <Flame size={17} color="#ff4769" aria-hidden="true" />
                 أبرز التغطيات الآن
               </span>
               <Link
                 href="/search"
-                style={{ fontSize: "0.8rem", color: "#93c5fd", display: "inline-flex", alignItems: "center", gap: "4px" }}
+                style={{
+                  fontSize: "0.8rem",
+                  color: "#93c5fd",
+                  display: "inline-flex",
+                  alignItems: "center",
+                  gap: "4px",
+                }}
               >
                 الأرشيف
                 <ArrowLeft size={13} aria-hidden="true" />
@@ -209,7 +269,11 @@ export default function HeroCarousel({ slides }: HeroCarouselProps) {
                 onMouseEnter={() => setActiveIndex(idx)}
               >
                 <div className="hero-side-img">
-                  <NewsImage src={item.image_url} alt={item.title} loading="eager" />
+                  <NewsImage
+                    src={item.image_url}
+                    alt={item.title}
+                    loading="eager"
+                  />
                 </div>
                 <div className="hero-side-body">
                   <span className="hero-side-cat">
@@ -219,7 +283,9 @@ export default function HeroCarousel({ slides }: HeroCarouselProps) {
                   <div className="hero-side-meta">
                     <span>{formatArabicDate(item.published_at)}</span>
                     <span>·</span>
-                    <span>{estimateReadingTime(item.content || item.summary)} د</span>
+                    <span>
+                      {estimateReadingTime(item.content || item.summary)} د
+                    </span>
                   </div>
                 </div>
               </button>

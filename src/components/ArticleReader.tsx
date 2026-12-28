@@ -1,11 +1,11 @@
 "use client";
 
-import React, { useState } from "react";
-import { Bookmark, Printer } from "lucide-react";
+import React, { useEffect, useState } from "react";
+import { Bookmark, Headphones, Printer } from "lucide-react";
 import ShareButtons from "@/components/ShareButtons";
-import AudioListenButton from "@/components/AudioListenButton";
 import ArticleReactions from "@/components/ArticleReactions";
 import { useBookmarks } from "@/components/BookmarksProvider";
+import { useNewsExperience } from "@/components/NewsExperienceProvider";
 
 interface ArticleReaderProps {
   articleId: number;
@@ -39,6 +39,20 @@ export default function ArticleReader({
   const [fontSize, setFontSize] = useState(1.08);
   const [imgFailed, setImgFailed] = useState(false);
   const { isSaved, toggleSave } = useBookmarks();
+  const { recordRead, playTrack, showToast } = useNewsExperience();
+
+  useEffect(() => {
+    const t = setTimeout(() => {
+      recordRead({
+        id: articleId,
+        title,
+        image_url: imageUrl,
+        category_name: categoryName,
+        published_at: publishedAt,
+      });
+    }, 0);
+    return () => clearTimeout(t);
+  }, [articleId, categoryName, imageUrl, publishedAt, recordRead, title]);
 
   const saved = isSaved(articleId);
 
@@ -61,19 +75,37 @@ export default function ArticleReader({
         </div>
 
         <div className="reader-tools" aria-label="أدوات القراءة">
-          <AudioListenButton text={fullText} label="استمع" />
+          <button
+            type="button"
+            className="audio-btn"
+            onClick={() =>
+              playTrack({
+                id: articleId,
+                title,
+                text: fullText,
+                categoryName,
+                imageUrl,
+              })
+            }
+          >
+            <Headphones size={15} aria-hidden="true" />
+            <span>استمع</span>
+          </button>
           <button
             type="button"
             className={`reader-tool-btn ${saved ? "active" : ""}`}
-            onClick={() =>
+            onClick={() => {
               toggleSave({
                 id: articleId,
                 title,
                 image_url: imageUrl,
                 category_name: categoryName,
                 published_at: publishedAt,
-              })
-            }
+              });
+              showToast(
+                saved ? "تمت الإزالة من المحفوظات" : "تم حفظ الخبر للمطالعة لاحقاً"
+              );
+            }}
           >
             <Bookmark
               size={14}

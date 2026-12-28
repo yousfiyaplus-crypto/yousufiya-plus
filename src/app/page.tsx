@@ -4,6 +4,8 @@ import { ArrowLeft, Flame } from "lucide-react";
 import Header from "@/components/Header";
 import BreakingTicker from "@/components/BreakingTicker";
 import HeroCarousel from "@/components/HeroCarousel";
+import StoriesStrip from "@/components/StoriesStrip";
+import LiveBriefingFeed from "@/components/LiveBriefingFeed";
 import ArticleCard from "@/components/ArticleCard";
 import MediaShowcase from "@/components/MediaShowcase";
 import ReaderPoll from "@/components/ReaderPoll";
@@ -61,11 +63,14 @@ export default async function HomePage() {
         {/* Interactive Broadcast Hero Carousel */}
         <HeroCarousel slides={heroSlides} />
 
+        {/* Interactive Daily News Stories & Audio Briefing Bar */}
+        <StoriesStrip stories={allArticles.slice(0, 8)} />
+
         {/* Main Content + Interactive Sidebar */}
         <div className="container">
           <div className="main-layout">
             <div>
-              {/* Filterable, Sortable, Grid/List News Feed with Quick Preview */}
+              {/* Filterable, Sortable, Personalized News Feed with Instant Reader */}
               <NewsFilterSection categories={categories} articles={allArticles} />
 
               {/* Dark Cinematic Lightbox Showcase */}
@@ -99,6 +104,11 @@ export default async function HomePage() {
 
             {/* Interactive Sidebar */}
             <aside className="sidebar">
+              <LiveBriefingFeed
+                initialBreaking={breakingItems}
+                initialArticles={allArticles}
+              />
+
               <div className="sidebar-widget">
                 <h3 className="widget-title">
                   <Flame size={18} color="var(--crimson)" aria-hidden="true" />

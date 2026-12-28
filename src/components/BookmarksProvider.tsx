@@ -2,8 +2,9 @@
 
 import React, { createContext, useCallback, useContext, useEffect, useState } from "react";
 import Link from "next/link";
-import { Bookmark, Trash2, X } from "lucide-react";
+import { Bookmark, Clock, Trash2, X } from "lucide-react";
 import NewsImage from "@/components/NewsImage";
+import { formatArabicDate } from "@/lib/format";
 
 export interface SavedArticleItem {
   id: number;
@@ -11,6 +12,10 @@ export interface SavedArticleItem {
   image_url: string;
   category_name: string;
   published_at: string;
+}
+
+interface HistoryArticleItem extends SavedArticleItem {
+  read_at: number;
 }
 
 interface BookmarksContextValue {
@@ -25,11 +30,14 @@ interface BookmarksContextValue {
 }
 
 const STORAGE_KEY = "yp_saved_articles_v1";
+const HISTORY_KEY = "yp_reading_history_v1";
 
 const BookmarksContext = createContext<BookmarksContextValue | null>(null);
 
 export function BookmarksProvider({ children }: { children: React.ReactNode }) {
   const [items, setItems] = useState<SavedArticleItem[]>([]);
+  const [historyItems, setHistoryItems] = useState<HistoryArticleItem[]>([]);
+  const [activeTab, setActiveTab] = useState<"saved" | "history">("saved");
   const [drawerOpen, setDrawerOpen] = useState(false);
 
   // Hydrate from localStorage asynchronously to satisfy React 19 lint rules
@@ -48,6 +56,25 @@ export function BookmarksProvider({ children }: { children: React.ReactNode }) {
     return () => clearTimeout(id);
   }, []);
 
+  // Sync reading history whenever drawer opens
+  useEffect(() => {
+    if (!drawerOpen) return;
+    const id = setTimeout(() => {
+      try {
+        const raw = localStorage.getItem(HISTORY_KEY);
+        if (raw) {
+          const parsed = JSON.parse(raw);
+          if (Array.isArray(parsed)) setHistoryItems(parsed.slice(0, 20));
+        } else {
+          setHistoryItems([]);
+        }
+      } catch {
+        // ignore
+      }
+    }, 0);
+    return () => clearTimeout(id);
+  }, [drawerOpen]);
+
   const persist = useCallback((next: SavedArticleItem[]) => {
     setItems(next);
     try {
@@ -62,21 +89,18 @@ export function BookmarksProvider({ children }: { children: React.ReactNode }) {
     [items]
   );
 
-  const toggleSave = useCallback(
-    (item: SavedArticleItem) => {
-      setItems((prev) => {
-        const exists = prev.some((a) => a.id === item.id);
-        const next = exists ? prev.filter((a) => a.id !== item.id) : [item, ...prev];
-        try {
-          localStorage.setItem(STORAGE_KEY, JSON.stringify(next));
-        } catch {
-          // ignore
-        }
-        return next;
-      });
-    },
-    []
-  );
+  const toggleSave = useCallback((item: SavedArticleItem) => {
+    setItems((prev) => {
+      const exists = prev.some((a) => a.id === item.id);
+      const next = exists ? prev.filter((a) => a.id !== item.id) : [item, ...prev];
+      try {
+        localStorage.setItem(STORAGE_KEY, JSON.stringify(next));
+      } catch {
+        // ignore
+      }
+      return next;
+    });
+  }, []);
 
   const removeSave = useCallback(
     (id: number) => {
@@ -86,6 +110,15 @@ export function BookmarksProvider({ children }: { children: React.ReactNode }) {
   );
 
   const clearAll = useCallback(() => persist([]), [persist]);
+
+  const clearHistory = useCallback(() => {
+    setHistoryItems([]);
+    try {
+      localStorage.removeItem(HISTORY_KEY);
+    } catch {
+      // ignore
+    }
+  }, []);
 
   useEffect(() => {
     if (!drawerOpen) return;
@@ -116,7 +149,7 @@ export function BookmarksProvider({ children }: { children: React.ReactNode }) {
           className="drawer-backdrop"
           role="dialog"
           aria-modal="true"
-          aria-label="المقالات المحفوظة"
+          aria-label="المقالات المحفوظة وسجل القراءة"
           onClick={(e) => {
             if (e.target === e.currentTarget) setDrawerOpen(false);
           }}
@@ -124,29 +157,119 @@ export function BookmarksProvider({ children }: { children: React.ReactNode }) {
           <div className="drawer-panel">
             <div className="drawer-header">
               <h2>
-                <Bookmark size={18} color="var(--crimson)" fill="var(--crimson)" aria-hidden="true" />
-                المحفوظات ({items.length})
+                {activeTab === "saved" ? (
+                  <>
+                    <Bookmark
+                      size={18}
+                      color="var(--crimson)"
+                      fill="var(--crimson)"
+                      aria-hidden="true"
+                    />
+                    مكتبتي ({items.length})
+                  </>
+                ) : (
+                  <>
+                    <Clock size={18} color="var(--crimson)" aria-hidden="true" />
+                    سجل القراءة ({historyItems.length})
+                  </>
+                )}
               </h2>
               <button
                 type="button"
                 className="search-close-btn"
-                aria-label="إغلاق قائمة المحفوظات"
+                aria-label="إغلاق القائمة"
                 onClick={() => setDrawerOpen(false)}
               >
                 <X size={18} aria-hidden="true" />
               </button>
             </div>
 
+            <div className="drawer-tabs" role="tablist" aria-label="عرض المكتبة">
+              <button
+                type="button"
+                role="tab"
+                aria-selected={activeTab === "saved"}
+                className={`drawer-tab-btn ${activeTab === "saved" ? "active" : ""}`}
+                onClick={() => setActiveTab("saved")}
+              >
+                المحفوظات ({items.length})
+              </button>
+              <button
+                type="button"
+                role="tab"
+                aria-selected={activeTab === "history"}
+                className={`drawer-tab-btn ${activeTab === "history" ? "active" : ""}`}
+                onClick={() => setActiveTab("history")}
+              >
+                قرأتها مؤخراً ({historyItems.length})
+              </button>
+            </div>
+
             <div className="drawer-body">
-              {items.length === 0 ? (
+              {activeTab === "saved" ? (
+                items.length === 0 ? (
+                  <div className="empty-state-box" style={{ padding: "40px 18px" }}>
+                    <Bookmark
+                      size={32}
+                      color="var(--text-light)"
+                      style={{ margin: "0 auto 12px" }}
+                      aria-hidden="true"
+                    />
+                    <h3>قائمتك فارغة حالياً</h3>
+                    <p>
+                      اضغط على أيقونة الحفظ في أي خبر لقراءته لاحقاً في أي وقت.
+                    </p>
+                  </div>
+                ) : (
+                  items.map((item) => (
+                    <div key={item.id} className="saved-item-card">
+                      <Link
+                        href={`/article/${item.id}`}
+                        className="saved-item-thumb"
+                        onClick={() => setDrawerOpen(false)}
+                      >
+                        <NewsImage src={item.image_url} alt={item.title} />
+                      </Link>
+                      <div style={{ minWidth: 0 }}>
+                        <span className="drawer-item-kicker">
+                          {item.category_name}
+                        </span>
+                        <Link
+                          href={`/article/${item.id}`}
+                          className="saved-item-title"
+                          onClick={() => setDrawerOpen(false)}
+                        >
+                          {item.title}
+                        </Link>
+                      </div>
+                      <button
+                        type="button"
+                        className="search-close-btn"
+                        aria-label="إزالة من المحفوظات"
+                        onClick={() => removeSave(item.id)}
+                      >
+                        <Trash2 size={15} aria-hidden="true" />
+                      </button>
+                    </div>
+                  ))
+                )
+              ) : historyItems.length === 0 ? (
                 <div className="empty-state-box" style={{ padding: "40px 18px" }}>
-                  <Bookmark size={32} color="var(--text-light)" style={{ margin: "0 auto 12px" }} aria-hidden="true" />
-                  <h3>قائمتك فارغة حالياً</h3>
-                  <p>اضغط على أيقونة الحفظ في أي خبر لقراءته لاحقاً في أي وقت.</p>
+                  <Clock
+                    size={32}
+                    color="var(--text-light)"
+                    style={{ margin: "0 auto 12px" }}
+                    aria-hidden="true"
+                  />
+                  <h3>لم تقرأ أي خبر بعد</h3>
+                  <p>
+                    عند فتح أي خبر بالقارئ السريع أو الموجز سيظهر هنا للعودة إليه
+                    بسهولة.
+                  </p>
                 </div>
               ) : (
-                items.map((item) => (
-                  <div key={item.id} className="saved-item-card">
+                historyItems.map((item) => (
+                  <div key={`${item.id}-${item.read_at}`} className="saved-item-card history-card">
                     <Link
                       href={`/article/${item.id}`}
                       className="saved-item-thumb"
@@ -155,16 +278,8 @@ export function BookmarksProvider({ children }: { children: React.ReactNode }) {
                       <NewsImage src={item.image_url} alt={item.title} />
                     </Link>
                     <div style={{ minWidth: 0 }}>
-                      <span
-                        style={{
-                          fontSize: "0.72rem",
-                          color: "var(--crimson)",
-                          fontWeight: 800,
-                          display: "block",
-                          marginBottom: "2px",
-                        }}
-                      >
-                        {item.category_name}
+                      <span className="drawer-item-kicker">
+                        {item.category_name} · {formatArabicDate(item.published_at)}
                       </span>
                       <Link
                         href={`/article/${item.id}`}
@@ -174,20 +289,12 @@ export function BookmarksProvider({ children }: { children: React.ReactNode }) {
                         {item.title}
                       </Link>
                     </div>
-                    <button
-                      type="button"
-                      className="search-close-btn"
-                      aria-label="إزالة من المحفوظات"
-                      onClick={() => removeSave(item.id)}
-                    >
-                      <Trash2 size={15} aria-hidden="true" />
-                    </button>
                   </div>
                 ))
               )}
             </div>
 
-            {items.length > 0 && (
+            {activeTab === "saved" && items.length > 0 && (
               <div className="drawer-footer">
                 <button
                   type="button"
@@ -196,6 +303,19 @@ export function BookmarksProvider({ children }: { children: React.ReactNode }) {
                   onClick={clearAll}
                 >
                   مسح جميع المحفوظات
+                </button>
+              </div>
+            )}
+
+            {activeTab === "history" && historyItems.length > 0 && (
+              <div className="drawer-footer">
+                <button
+                  type="button"
+                  className="btn btn-outline"
+                  style={{ width: "100%" }}
+                  onClick={clearHistory}
+                >
+                  مسح سجل القراءة
                 </button>
               </div>
             )}

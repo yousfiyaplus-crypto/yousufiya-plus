@@ -2,6 +2,7 @@ import type { Metadata, Viewport } from "next";
 import { Cairo, Tajawal } from "next/font/google";
 import "./globals.css";
 import { BookmarksProvider } from "@/components/BookmarksProvider";
+import { NewsExperienceProvider } from "@/components/NewsExperienceProvider";
 
 const cairo = Cairo({
   subsets: ["arabic", "latin"],
@@ -74,7 +75,9 @@ export default function RootLayout({
         <script dangerouslySetInnerHTML={{ __html: themeInitScript }} />
       </head>
       <body>
-        <BookmarksProvider>{children}</BookmarksProvider>
+        <BookmarksProvider>
+          <NewsExperienceProvider>{children}</NewsExperienceProvider>
+        </BookmarksProvider>
       </body>
     </html>
   );
