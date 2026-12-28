@@ -42,7 +42,8 @@ export interface BreakingItem {
 const POSTGRES_CONN = process.env.DATABASE_URL || process.env.POSTGRES_URL || "";
 const USE_POSTGRES = Boolean(POSTGRES_CONN);
 
-const DATA_DIR = path.join(process.cwd(), "data");
+const DATA_DIR =
+  process.env.VERCEL === "1" ? "/tmp" : path.join(process.cwd(), "data");
 const DB_PATH = path.join(DATA_DIR, "yousufiya.db");
 
 let sqliteInstance: DatabaseSyncType | null = null;
